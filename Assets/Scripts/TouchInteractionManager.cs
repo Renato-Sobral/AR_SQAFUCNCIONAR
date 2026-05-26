@@ -22,6 +22,8 @@ public class TouchInteractionManager : MonoBehaviour
     private ARObject3D currentTarget;
     private Vector2 lastSingleTouchPos;
     private float lastPinchDistance;
+    private Plane dragPlane;
+    private Vector3 dragOffset;
     private bool isDragging;
 
     void Update()
@@ -39,15 +41,17 @@ public class TouchInteractionManager : MonoBehaviour
     {
         if (Input.GetMouseButtonDown(0))
         {
-            TrySelectObject(Input.mousePosition);
-            lastSingleTouchPos = Input.mousePosition;
-            isDragging = true;
+            isDragging = TrySelectObject(Input.mousePosition);
+            if (isDragging)
+            {
+                lastSingleTouchPos = Input.mousePosition;
+                BeginDrag(Input.mousePosition);
+            }
         }
 
         if (Input.GetMouseButton(0) && isDragging && currentTarget != null)
         {
-            Vector2 delta = (Vector2)Input.mousePosition - lastSingleTouchPos;
-            RotateTarget(delta);
+            UpdateDragPosition(Input.mousePosition);
             lastSingleTouchPos = Input.mousePosition;
         }
 
@@ -69,16 +73,18 @@ public class TouchInteractionManager : MonoBehaviour
             switch (touch.phase)
             {
                 case TouchPhase.Began:
-                    TrySelectObject(touch.position);
-                    lastSingleTouchPos = touch.position;
-                    isDragging = true;
+                    isDragging = TrySelectObject(touch.position);
+                    if (isDragging)
+                    {
+                        lastSingleTouchPos = touch.position;
+                        BeginDrag(touch.position);
+                    }
                     break;
 
                 case TouchPhase.Moved:
                     if (isDragging && currentTarget != null)
                     {
-                        Vector2 delta = touch.position - lastSingleTouchPos;
-                        RotateTarget(delta);
+                        UpdateDragPosition(touch.position);
                         lastSingleTouchPos = touch.position;
                     }
                     break;
@@ -108,10 +114,10 @@ public class TouchInteractionManager : MonoBehaviour
 
     // ─── Lógica de Interação ──────────────────────────────────────────────────
 
-    private void TrySelectObject(Vector2 screenPos)
+    private bool TrySelectObject(Vector2 screenPos)
     {
         Camera cam = arCamera != null ? arCamera : Camera.main;
-        if (cam == null) return;
+        if (cam == null) return false;
 
         Ray ray = cam.ScreenPointToRay(screenPos);
         if (Physics.Raycast(ray, out RaycastHit hit, 100f))
@@ -122,7 +128,7 @@ public class TouchInteractionManager : MonoBehaviour
                 currentTarget = obj;
                 obj.TriggerInteraction();
                 ARUIManager.Instance?.SelectObject(obj);
-                return;
+                return true;
             }
         }
 
@@ -130,13 +136,41 @@ public class TouchInteractionManager : MonoBehaviour
         currentTarget = null;
         ARUIManager.Instance?.DeselectObject();
         ARManager.Instance?.HideInfoPanel();
+        return false;
     }
 
-    private void RotateTarget(Vector2 delta)
+    private void BeginDrag(Vector2 screenPos)
+    {
+        Camera cam = arCamera != null ? arCamera : Camera.main;
+        if (cam == null || currentTarget == null) return;
+
+        dragPlane = new Plane(cam.transform.forward, currentTarget.transform.position);
+        Ray ray = cam.ScreenPointToRay(screenPos);
+
+        if (dragPlane.Raycast(ray, out float enter))
+        {
+            Vector3 hitPoint = ray.GetPoint(enter);
+            dragOffset = currentTarget.transform.position - hitPoint;
+        }
+        else
+        {
+            dragOffset = Vector3.zero;
+        }
+    }
+
+    private void UpdateDragPosition(Vector2 screenPos)
     {
         if (currentTarget == null) return;
-        currentTarget.transform.Rotate(Vector3.up, -delta.x * rotationSensitivity, Space.World);
-        currentTarget.transform.Rotate(Vector3.right, delta.y * rotationSensitivity, Space.World);
+
+        Camera cam = arCamera != null ? arCamera : Camera.main;
+        if (cam == null) return;
+
+        Ray ray = cam.ScreenPointToRay(screenPos);
+        if (dragPlane.Raycast(ray, out float enter))
+        {
+            Vector3 hitPoint = ray.GetPoint(enter);
+            currentTarget.transform.position = hitPoint + dragOffset;
+        }
     }
 
     private void ScaleTarget(float delta)
