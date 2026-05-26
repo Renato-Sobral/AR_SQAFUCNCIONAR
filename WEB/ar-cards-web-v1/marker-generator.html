@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>AR Cards — Gerador de Markers</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{
+      background:#0a0a0f; color:#f0e6d3;
+      font-family:'Georgia',serif;
+      min-height:100vh; padding:30px 20px;
+    }
+    h1{font-size:1.6rem;color:#d4af37;letter-spacing:.2em;text-align:center;margin-bottom:6px}
+    .sub{text-align:center;color:#8a7a6a;font-size:.85rem;letter-spacing:.1em;margin-bottom:30px}
+    .grid{
+      display:grid;
+      grid-template-columns:repeat(auto-fill,minmax(280px,1fr));
+      gap:20px; max-width:1100px; margin:0 auto;
+    }
+    .card{
+      background:#111118;
+      border:1px solid rgba(212,175,55,.25);
+      border-radius:12px; padding:20px;
+    }
+    .card-title{font-size:1rem;color:#d4af37;margin-bottom:12px;letter-spacing:.1em}
+    .preview{
+      width:100%;aspect-ratio:2/3;
+      background:#1a1a22;border-radius:8px;
+      overflow:hidden;display:flex;align-items:center;justify-content:center;
+      margin-bottom:12px; cursor:pointer;
+      border:2px dashed rgba(255,255,255,.1);
+      transition:border-color .2s;
+      position:relative;
+    }
+    .preview:hover{border-color:rgba(212,175,55,.5)}
+    .preview img{width:100%;height:100%;object-fit:cover;border-radius:6px}
+    .preview .placeholder{text-align:center;color:#8a7a6a;font-size:.8rem}
+    .preview .placeholder div{font-size:2rem;margin-bottom:6px}
+    input[type=file]{display:none}
+    .btn{
+      width:100%;padding:10px;
+      background:rgba(212,175,55,.1);
+      border:1px solid rgba(212,175,55,.4);
+      color:#d4af37;border-radius:6px;
+      font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;
+      cursor:pointer;transition:all .2s;margin-bottom:8px;
+    }
+    .btn:hover{background:rgba(212,175,55,.2)}
+    .btn:disabled{opacity:.35;cursor:default}
+    .status{
+      font-size:.7rem;color:#8a7a6a;text-align:center;letter-spacing:.08em;min-height:18px
+    }
+    .status.ok{color:#44cc88}
+    .status.err{color:#ff6655}
+
+    /* Steps section */
+    .steps{
+      max-width:700px;margin:40px auto 0;
+      background:#111118;border:1px solid rgba(212,175,55,.2);
+      border-radius:12px;padding:24px;
+    }
+    .steps h2{color:#d4af37;font-size:1rem;letter-spacing:.15em;margin-bottom:16px}
+    .step{
+      display:flex;gap:14px;margin-bottom:14px;align-items:flex-start
+    }
+    .step-num{
+      width:26px;height:26px;border-radius:50%;
+      background:rgba(212,175,55,.15);border:1px solid rgba(212,175,55,.4);
+      color:#d4af37;font-size:.8rem;
+      display:flex;align-items:center;justify-content:center;
+      flex-shrink:0;
+    }
+    .step-text{font-size:.82rem;color:#c0b090;line-height:1.6}
+    .step-text code{
+      background:rgba(212,175,55,.1);padding:1px 6px;border-radius:3px;
+      color:#d4af37;font-size:.78rem;
+    }
+
+    .warning{
+      background:rgba(255,150,50,.08);border:1px solid rgba(255,150,50,.3);
+      border-radius:8px;padding:14px;margin:20px auto;max-width:700px;
+      font-size:.8rem;color:#ffaa66;line-height:1.6;
+    }
+  </style>
+</head>
+<body>
+<h1>🃏 Gerador de Markers AR</h1>
+<p class="sub">Converte as cartas do baralho em ficheiros .patt para AR.js</p>
+
+<div class="warning">
+  ⚠️ <strong>Alternativa recomendada:</strong> Usa o gerador online oficial em 
+  <strong>https://jeromeetienne.github.io/AR.js/three.js/examples/marker-training/examples/generator.html</strong> 
+  — carrega cada imagem da carta, gera e guarda o ficheiro <code>.patt</code> na pasta <code>markers/</code>.
+</div>
+
+<div class="grid">
+  <!-- Card 9 -->
+  <div class="card">
+    <div class="card-title">9 de Copas ♥</div>
+    <div class="preview" id="prev-9" onclick="document.getElementById('f-9').click()">
+      <div class="placeholder"><div>9♥</div>Clica para carregar<br>9.jpg</div>
+    </div>
+    <input type="file" id="f-9" accept="image/*" onchange="loadImage('9',this)">
+    <button class="btn" id="btn-9" onclick="generatePatt('9')" disabled>Gerar pattern-9.patt</button>
+    <div class="status" id="st-9">Carrega a imagem primeiro</div>
+  </div>
+
+  <!-- Card A -->
+  <div class="card">
+    <div class="card-title">Ás de Espadas ♠</div>
+    <div class="preview" id="prev-a" onclick="document.getElementById('f-a').click()">
+      <div class="placeholder"><div>A♠</div>Clica para carregar<br>a.jpg</div>
+    </div>
+    <input type="file" id="f-a" accept="image/*" onchange="loadImage('a',this)">
+    <button class="btn" id="btn-a" onclick="generatePatt('a')" disabled>Gerar pattern-a.patt</button>
+    <div class="status" id="st-a">Carrega a imagem primeiro</div>
+  </div>
+
+  <!-- Card 2 -->
+  <div class="card">
+    <div class="card-title">2 de Copas ♥</div>
+    <div class="preview" id="prev-2" onclick="document.getElementById('f-2').click()">
+      <div class="placeholder"><div>2♥</div>Clica para carregar<br>2.jpg</div>
+    </div>
+    <input type="file" id="f-2" accept="image/*" onchange="loadImage('2',this)">
+    <button class="btn" id="btn-2" onclick="generatePatt('2')" disabled>Gerar pattern-2.patt</button>
+    <div class="status" id="st-2">Carrega a imagem primeiro</div>
+  </div>
+
+  <!-- Card Q -->
+  <div class="card">
+    <div class="card-title">Q de Espadas ♠</div>
+    <div class="preview" id="prev-q" onclick="document.getElementById('f-q').click()">
+      <div class="placeholder"><div>Q♠</div>Clica para carregar<br>q.jpg</div>
+    </div>
+    <input type="file" id="f-q" accept="image/*" onchange="loadImage('q',this)">
+    <button class="btn" id="btn-q" onclick="generatePatt('q')" disabled>Gerar pattern-q.patt</button>
+    <div class="status" id="st-q">Carrega a imagem primeiro</div>
+  </div>
+
+  <!-- Card Joker -->
+  <div class="card">
+    <div class="card-title">Joker 🃏</div>
+    <div class="preview" id="prev-joker" onclick="document.getElementById('f-joker').click()">
+      <div class="placeholder"><div>🃏</div>Clica para carregar<br>joker.jpg</div>
+    </div>
+    <input type="file" id="f-joker" accept="image/*" onchange="loadImage('joker',this)">
+    <button class="btn" id="btn-joker" onclick="generatePatt('joker')" disabled>Gerar pattern-joker.patt</button>
+    <div class="status" id="st-joker">Carrega a imagem primeiro</div>
+  </div>
+</div>
+
+<!-- Steps -->
+<div class="steps">
+  <h2>📋 Como usar os markers gerados</h2>
+
+  <div class="step">
+    <div class="step-num">1</div>
+    <div class="step-text">
+      Gera os 5 ficheiros <code>.patt</code> acima (um por carta) e guarda-os na pasta <code>markers/</code> do projeto.
+      Alternativamente usa o gerador online do AR.js.
+    </div>
+  </div>
+  <div class="step">
+    <div class="step-num">2</div>
+    <div class="step-text">
+      Certifica-te que a estrutura de pastas está correta:<br>
+      <code>ar-cards/<br>├── index.html<br>├── marker-generator.html<br>└── markers/<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;├── pattern-9.patt<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;├── pattern-a.patt<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;├── pattern-2.patt<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;├── pattern-q.patt<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;└── pattern-joker.patt</code>
+    </div>
+  </div>
+  <div class="step">
+    <div class="step-num">3</div>
+    <div class="step-text">
+      Serve o projeto com um servidor local (necessário para câmera):<br>
+      <code>npx serve .</code> ou <code>python -m http.server 8080</code>
+    </div>
+  </div>
+  <div class="step">
+    <div class="step-num">4</div>
+    <div class="step-text">
+      Abre <code>http://localhost:8080/index.html</code> no browser e permite o acesso à câmera.
+      Aponta para qualquer carta para ver o objeto 3D aparecer!
+    </div>
+  </div>
+  <div class="step">
+    <div class="step-num">5</div>
+    <div class="step-text">
+      Usa os botões de interação: <strong>⬆ Saltar</strong> faz o objeto saltar,
+      <strong>🔄 Rodar</strong> acelera a rotação, <strong>⊞ Escalar</strong> muda o tamanho,
+      <strong>🎨 Cor</strong> altera a cor. No teclado: <code>Space</code>=saltar, <code>R</code>=rodar, <code>S</code>=escalar, <code>C</code>=cor.
+    </div>
+  </div>
+</div>
+
+<script>
+  const images = {};
+  const SIZE = 16; // AR.js pattern uses 16x16 sampling
+
+  function loadImage(key, input) {
+    const file = input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        images[key] = img;
+        const prev = document.getElementById('prev-' + key);
+        prev.innerHTML = `<img src="${e.target.result}" alt="${key}">`;
+        document.getElementById('btn-' + key).disabled = false;
+        document.getElementById('st-' + key).textContent = 'Imagem carregada ✓';
+        document.getElementById('st-' + key).className = 'status ok';
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function generatePatt(key) {
+    const img = images[key];
+    if (!img) return;
+    const st = document.getElementById('st-' + key);
+
+    try {
+      // Render to canvas for AR.js pattern format
+      const canvas = document.createElement('canvas');
+      canvas.width = SIZE; canvas.height = SIZE;
+      const ctx = canvas.getContext('2d');
+
+      // Draw image scaled to SIZE x SIZE
+      ctx.drawImage(img, 0, 0, SIZE, SIZE);
+      const data = ctx.getImageData(0, 0, SIZE, SIZE).data;
+
+      // AR.js .patt format: 4 rotations, each SIZE lines of SIZE RGB values
+      let patt = '';
+      for (let rot = 0; rot < 4; rot++) {
+        for (let y = 0; y < SIZE; y++) {
+          const row = [];
+          for (let x = 0; x < SIZE; x++) {
+            let px = x, py = y;
+            // Rotate indices
+            for (let r = 0; r < rot; r++) {
+              [px, py] = [SIZE - 1 - py, px];
+            }
+            const i = (py * SIZE + px) * 4;
+            row.push(data[i], data[i+1], data[i+2]);
+          }
+          patt += row.join(' ') + '\n';
+        }
+        patt += '\n';
+      }
+
+      // Download
+      const blob = new Blob([patt], { type: 'text/plain' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `pattern-${key}.patt`;
+      a.click();
+
+      st.textContent = `pattern-${key}.patt gerado e guardado! ✓`;
+      st.className = 'status ok';
+    } catch(e) {
+      st.textContent = 'Erro: ' + e.message;
+      st.className = 'status err';
+    }
+  }
+</script>
+</body>
+</html>
