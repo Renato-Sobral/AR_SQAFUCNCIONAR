@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<QCARConfig>
+  <Tracking>
+    <ImageTarget name="a" size="5.715000 8.693453" />
+    <ImageTarget name="9" size="5.715000 8.693453" />
+    <ImageTarget name="2" size="5.715000 8.693453" />
+    <ImageTarget name="joker" size="5.715000 8.693453" />
+    <ImageTarget name="q" size="5.715000 8.693453" />
+  </Tracking>
+</QCARConfig>

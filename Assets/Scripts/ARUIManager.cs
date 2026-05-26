@@ -141,7 +141,42 @@ public class ARUIManager : MonoBehaviour
 
     public void TriggerAnimation3()
     {
-        selectedObject?.GetComponentInChildren<ObjectAnimationController>()?.BounceScale();
+        TriggerAllObjectsJump();
+    }
+
+    public void TriggerAllObjectsJump()
+    {
+        Debug.Log("[ARUIManager] TriggerAllObjectsJump called");
+        ARObject3D[] allObjects = null;
+#if UNITY_2023_2_OR_NEWER
+        allObjects = FindObjectsByType<ARObject3D>(FindObjectsSortMode.None);
+#else
+        allObjects = FindObjectsOfType<ARObject3D>(true);
+#endif
+
+        if (allObjects == null || allObjects.Length == 0)
+        {
+            Debug.LogWarning("[ARUIManager] No ARObject3D instances found to jump.");
+            return;
+        }
+
+        Debug.Log($"[ARUIManager] Found {allObjects.Length} ARObject3D instances. Triggering jump.");
+        foreach (ARObject3D obj in allObjects)
+        {
+            if (obj == null || !obj.isActiveAndEnabled) continue;
+
+            var animCtrl = obj.GetComponentInChildren<ObjectAnimationController>();
+            if (animCtrl != null)
+            {
+                // If the object has a dedicated animation controller, use its visual bounce as a fallback.
+                animCtrl.BounceScale();
+            }
+            else
+            {
+                // Otherwise use the position-based jump we implemented.
+                obj.TriggerJumpAnimation();
+            }
+        }
     }
 
     private void ResetSelectedObjectScale()

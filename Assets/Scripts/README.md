@@ -99,6 +99,8 @@ Para cada marker:
    - `objectName` = nome do objeto
    - `objectDescription` = descrição para o relatório
    - `autoRotate` = true (opcional, fica a rodar automaticamente)
+   - `dragMode` = `Move` se quiseres arrastar a posição do objeto no marcador
+   - `interactionCamera` = AR Camera, se quiseres forçar a câmara usada no drag
 
 #### 5d. Animações
 Se o teu modelo tem animações:
@@ -224,11 +226,11 @@ Scene
 ├── Canvas ← ARUIManager.cs
 │   └── [elementos UI...]
 ├── ImageTarget_Marker_Ana ← MarkerEventHandler.cs
-│   └── Modelo3D_Ana ← ARObject3D.cs + ObjectAnimationController.cs
+│   └── Modelo3D_Ana ← ARObject3D.cs + ObjectAnimationController.cs (+ dragMode = Move, opcional)
 ├── ImageTarget_Marker_Bruno ← MarkerEventHandler.cs
-│   └── Modelo3D_Bruno ← ARObject3D.cs + ObjectAnimationController.cs
+│   └── Modelo3D_Bruno ← ARObject3D.cs + ObjectAnimationController.cs (+ dragMode = Move, opcional)
 └── ImageTarget_Marker_Carlos ← MarkerEventHandler.cs
-    └── Modelo3D_Carlos ← ARObject3D.cs + ObjectAnimationController.cs
+   └── Modelo3D_Carlos ← ARObject3D.cs + ObjectAnimationController.cs (+ dragMode = Move, opcional)
 ```
 
 ---
