@@ -1,4 +1,8 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.EnhancedTouch;
+using Touch = UnityEngine.InputSystem.EnhancedTouch.Touch;
+using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
 /// <summary>
 /// TouchInteractionManager — Gere gestos globais:
@@ -26,6 +30,11 @@ public class TouchInteractionManager : MonoBehaviour
     private Vector3 dragOffset;
     private bool isDragging;
 
+    void Awake()
+    {
+        EnhancedTouchSupport.Enable();
+    }
+
     void Update()
     {
 #if UNITY_EDITOR || UNITY_STANDALONE
@@ -39,26 +48,31 @@ public class TouchInteractionManager : MonoBehaviour
 
     private void HandleMouseInput()
     {
-        if (Input.GetMouseButtonDown(0))
+        Mouse mouse = Mouse.current;
+        if (mouse == null) return;
+
+        if (mouse.leftButton.wasPressedThisFrame)
         {
-            isDragging = TrySelectObject(Input.mousePosition);
+            Vector2 mousePosition = mouse.position.ReadValue();
+            isDragging = TrySelectObject(mousePosition);
             if (isDragging)
             {
-                lastSingleTouchPos = Input.mousePosition;
-                BeginDrag(Input.mousePosition);
+                lastSingleTouchPos = mousePosition;
+                BeginDrag(mousePosition);
             }
         }
 
-        if (Input.GetMouseButton(0) && isDragging && currentTarget != null)
+        if (mouse.leftButton.isPressed && isDragging && currentTarget != null)
         {
-            UpdateDragPosition(Input.mousePosition);
-            lastSingleTouchPos = Input.mousePosition;
+            Vector2 mousePosition = mouse.position.ReadValue();
+            UpdateDragPosition(mousePosition);
+            lastSingleTouchPos = mousePosition;
         }
 
-        if (Input.GetMouseButtonUp(0)) isDragging = false;
+        if (mouse.leftButton.wasReleasedThisFrame) isDragging = false;
 
         // Scroll = escala
-        float scroll = Input.mouseScrollDelta.y;
+        float scroll = mouse.scroll.ReadValue().y;
         if (Mathf.Abs(scroll) > 0.001f && currentTarget != null)
             ScaleTarget(scroll * 20f * scaleSensitivity);
     }
@@ -67,25 +81,27 @@ public class TouchInteractionManager : MonoBehaviour
 
     private void HandleTouchInput()
     {
-        if (Input.touchCount == 1)
+        if (Touch.activeTouches.Count == 0) return;
+
+        if (Touch.activeTouches.Count == 1)
         {
-            Touch touch = Input.GetTouch(0);
+            Touch touch = Touch.activeTouches[0];
             switch (touch.phase)
             {
                 case TouchPhase.Began:
-                    isDragging = TrySelectObject(touch.position);
+                    isDragging = TrySelectObject(touch.screenPosition);
                     if (isDragging)
                     {
-                        lastSingleTouchPos = touch.position;
-                        BeginDrag(touch.position);
+                        lastSingleTouchPos = touch.screenPosition;
+                        BeginDrag(touch.screenPosition);
                     }
                     break;
 
                 case TouchPhase.Moved:
                     if (isDragging && currentTarget != null)
                     {
-                        UpdateDragPosition(touch.position);
-                        lastSingleTouchPos = touch.position;
+                        UpdateDragPosition(touch.screenPosition);
+                        lastSingleTouchPos = touch.screenPosition;
                     }
                     break;
 
@@ -94,12 +110,12 @@ public class TouchInteractionManager : MonoBehaviour
                     break;
             }
         }
-        else if (Input.touchCount == 2)
+        else if (Touch.activeTouches.Count >= 2)
         {
             isDragging = false;
-            Touch t0 = Input.GetTouch(0);
-            Touch t1 = Input.GetTouch(1);
-            float dist = Vector2.Distance(t0.position, t1.position);
+            Touch t0 = Touch.activeTouches[0];
+            Touch t1 = Touch.activeTouches[1];
+            float dist = Vector2.Distance(t0.screenPosition, t1.screenPosition);
 
             if (t1.phase == TouchPhase.Began)
                 lastPinchDistance = dist;

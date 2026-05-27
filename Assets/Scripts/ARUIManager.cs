@@ -13,9 +13,15 @@ public class ARUIManager : MonoBehaviour
 
     [Header("Painel de Informação")]
     public GameObject infoPanel;
+    public GameObject infoContentPanel;
     public TextMeshProUGUI infoTitleText;
     public TextMeshProUGUI infoBodyText;
+    public Button openInfoButton;
     public Button closeInfoButton;
+    [TextArea(2, 4)]
+    public string defaultInfoTitle = "Informação";
+    [TextArea(3, 8)]
+    public string defaultInfoBody = "Texto do painel";
 
     [Header("HUD - Estado dos Markers")]
     public GameObject hudPanel;
@@ -48,6 +54,9 @@ public class ARUIManager : MonoBehaviour
 
     void Start()
     {
+        if (openInfoButton != null)
+            openInfoButton.onClick.AddListener(OpenInfoPanel);
+
         // Botão de fechar info
         if (closeInfoButton != null)
             closeInfoButton.onClick.AddListener(HideInfoPanel);
@@ -79,16 +88,26 @@ public class ARUIManager : MonoBehaviour
         if (infoTitleText != null) infoTitleText.text = title;
         if (infoBodyText != null) infoBodyText.text = body;
         if (infoPanel != null)
-        {
             infoPanel.SetActive(true);
-            StartCoroutine(AnimatePanel(infoPanel, true));
+
+        GameObject panelToShow = infoContentPanel != null ? infoContentPanel : infoPanel;
+        if (panelToShow != null)
+        {
+            panelToShow.SetActive(true);
+            StartCoroutine(AnimatePanel(panelToShow, true));
         }
+    }
+
+    public void OpenInfoPanel()
+    {
+        ShowInfoPanel(defaultInfoTitle, defaultInfoBody);
     }
 
     public void HideInfoPanel()
     {
-        if (infoPanel != null)
-            StartCoroutine(AnimatePanel(infoPanel, false));
+        GameObject panelToHide = infoContentPanel != null ? infoContentPanel : infoPanel;
+        if (panelToHide != null)
+            StartCoroutine(AnimatePanel(panelToHide, false));
     }
 
     // ─── HUD ──────────────────────────────────────────────────────────────────

@@ -74,6 +74,9 @@ sysinfo.txt
 # Mono auto generated files
 mono_crash.*
 
+#node_modules
+node_modules/
+
 # Builds
 *.apk
 *.aab

@@ -1,5 +1,9 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.EnhancedTouch;
+using Touch = UnityEngine.InputSystem.EnhancedTouch.Touch;
+using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
 public enum ObjectDragMode
 {
@@ -74,6 +78,8 @@ public class ARObject3D : MonoBehaviour
 
     void Awake()
     {
+        EnhancedTouchSupport.Enable();
+
         animator = GetComponentInChildren<Animator>();
         originalScale = transform.localScale;
         // Só começa invisível se estivermos configurados para isso e formos filho de um ImageTarget/Marker
@@ -230,11 +236,14 @@ public class ARObject3D : MonoBehaviour
 
     private void HandleMouseInput()
     {
+        Mouse mouse = Mouse.current;
+        if (mouse == null) return;
+
         if (dragMode == ObjectDragMode.Move)
         {
             HandleMousePositionDrag();
 
-            float wheelScroll = Input.mouseScrollDelta.y;
+            float wheelScroll = mouse.scroll.ReadValue().y;
             if (Mathf.Abs(wheelScroll) > 0.01f)
                 ApplyScaleDelta(wheelScroll * scaleSensitivity * 10f);
 
@@ -242,54 +251,57 @@ public class ARObject3D : MonoBehaviour
         }
 
         // Rotation with left button
-        if (Input.GetMouseButtonDown(0))
+        if (mouse.leftButton.wasPressedThisFrame)
         {
-            lastTouchPos = Input.mousePosition;
+            lastTouchPos = mouse.position.ReadValue();
             isDragging = true;
         }
-        if (Input.GetMouseButton(0) && isDragging)
+        if (mouse.leftButton.isPressed && isDragging)
         {
-            Vector2 delta = (Vector2)Input.mousePosition - lastTouchPos;
+            Vector2 currentPosition = mouse.position.ReadValue();
+            Vector2 delta = currentPosition - lastTouchPos;
             transform.Rotate(Vector3.up, -delta.x * rotationSensitivity, Space.World);
             transform.Rotate(Vector3.right, delta.y * rotationSensitivity, Space.World);
-            lastTouchPos = Input.mousePosition;
+            lastTouchPos = currentPosition;
         }
-        if (Input.GetMouseButtonUp(0)) isDragging = false;
+        if (mouse.leftButton.wasReleasedThisFrame) isDragging = false;
 
         // Scale with scroll wheel
-        float scroll = Input.mouseScrollDelta.y;
+        float scroll = mouse.scroll.ReadValue().y;
         if (Mathf.Abs(scroll) > 0.01f)
             ApplyScaleDelta(scroll * scaleSensitivity * 10f);
     }
 
     private void HandleTouchInput()
     {
+        if (Touch.activeTouches.Count == 0) return;
+
         if (dragMode == ObjectDragMode.Move)
         {
             HandleTouchPositionDrag();
             return;
         }
 
-        if (Input.touchCount == 1)
+        if (Touch.activeTouches.Count == 1)
         {
-            Touch t = Input.GetTouch(0);
+            Touch t = Touch.activeTouches[0];
             if (t.phase == TouchPhase.Began)
             {
-                lastTouchPos = t.position;
+                lastTouchPos = t.screenPosition;
                 isDragging = true;
                 pendingTap = true;
-                dragStartScreenPos = t.position;
+                dragStartScreenPos = t.screenPosition;
             }
             else if (t.phase == TouchPhase.Moved && isDragging)
             {
                 // Cancel tap if finger moved beyond threshold
-                if (pendingTap && Vector2.Distance(t.position, dragStartScreenPos) > dragThresholdPixels)
+                if (pendingTap && Vector2.Distance(t.screenPosition, dragStartScreenPos) > dragThresholdPixels)
                     pendingTap = false;
 
-                Vector2 delta = t.position - lastTouchPos;
+                Vector2 delta = t.screenPosition - lastTouchPos;
                 transform.Rotate(Vector3.up, -delta.x * rotationSensitivity, Space.World);
                 transform.Rotate(Vector3.right, delta.y * rotationSensitivity, Space.World);
-                lastTouchPos = t.position;
+                lastTouchPos = t.screenPosition;
             }
             else if (t.phase == TouchPhase.Ended)
             {
@@ -299,16 +311,16 @@ public class ARObject3D : MonoBehaviour
                 pendingTap = false;
             }
         }
-        else if (Input.touchCount == 2)
+        else if (Touch.activeTouches.Count >= 2)
         {
             // FIX: completed the truncated pinch-zoom block
             isDragging = false;
             pendingTap = false;
 
-            Touch t0 = Input.GetTouch(0);
-            Touch t1 = Input.GetTouch(1);
+            Touch t0 = Touch.activeTouches[0];
+            Touch t1 = Touch.activeTouches[1];
 
-            float currentDist = Vector2.Distance(t0.position, t1.position);
+            float currentDist = Vector2.Distance(t0.screenPosition, t1.screenPosition);
 
             if (t1.phase == TouchPhase.Began)
             {
@@ -329,22 +341,25 @@ public class ARObject3D : MonoBehaviour
     {
         if (interactionCamera == null) return;
 
-        if (Input.GetMouseButtonDown(0))
+        Mouse mouse = Mouse.current;
+        if (mouse == null) return;
+
+        if (mouse.leftButton.wasPressedThisFrame)
         {
-            dragStartScreenPos = Input.mousePosition;
+            dragStartScreenPos = mouse.position.ReadValue();
             isPositionDragging = false;
             pendingTap = true;
 
             dragPlane = new Plane(interactionCamera.transform.forward, transform.position);
-            Ray ray = interactionCamera.ScreenPointToRay(Input.mousePosition);
+            Ray ray = interactionCamera.ScreenPointToRay(mouse.position.ReadValue());
             if (dragPlane.Raycast(ray, out float enter))
                 dragOffset = transform.position - ray.GetPoint(enter);
         }
 
-        if (Input.GetMouseButton(0))
+        if (mouse.leftButton.isPressed)
         {
             if (!isPositionDragging &&
-                Vector2.Distance((Vector2)Input.mousePosition, dragStartScreenPos) > dragThresholdPixels)
+                Vector2.Distance(mouse.position.ReadValue(), dragStartScreenPos) > dragThresholdPixels)
             {
                 isPositionDragging = true;
                 pendingTap = false;
@@ -352,13 +367,13 @@ public class ARObject3D : MonoBehaviour
 
             if (isPositionDragging)
             {
-                Ray ray = interactionCamera.ScreenPointToRay(Input.mousePosition);
+                Ray ray = interactionCamera.ScreenPointToRay(mouse.position.ReadValue());
                 if (dragPlane.Raycast(ray, out float enter))
                     transform.position = ray.GetPoint(enter) + dragOffset;
             }
         }
 
-        if (Input.GetMouseButtonUp(0))
+        if (mouse.leftButton.wasReleasedThisFrame)
         {
             if (pendingTap)
                 TriggerInteraction();
@@ -371,25 +386,27 @@ public class ARObject3D : MonoBehaviour
     {
         if (interactionCamera == null) return;
 
-        if (Input.touchCount == 1)
+        if (Touch.activeTouches.Count == 0) return;
+
+        if (Touch.activeTouches.Count == 1)
         {
-            Touch t = Input.GetTouch(0);
+            Touch t = Touch.activeTouches[0];
 
             if (t.phase == TouchPhase.Began)
             {
-                dragStartScreenPos = t.position;
+                dragStartScreenPos = t.screenPosition;
                 isPositionDragging = false;
                 pendingTap = true;
 
                 dragPlane = new Plane(interactionCamera.transform.forward, transform.position);
-                Ray ray = interactionCamera.ScreenPointToRay(t.position);
+                Ray ray = interactionCamera.ScreenPointToRay(t.screenPosition);
                 if (dragPlane.Raycast(ray, out float enter))
                     dragOffset = transform.position - ray.GetPoint(enter);
             }
             else if (t.phase == TouchPhase.Moved)
             {
                 if (!isPositionDragging &&
-                    Vector2.Distance(t.position, dragStartScreenPos) > dragThresholdPixels)
+                    Vector2.Distance(t.screenPosition, dragStartScreenPos) > dragThresholdPixels)
                 {
                     isPositionDragging = true;
                     pendingTap = false;
@@ -397,7 +414,7 @@ public class ARObject3D : MonoBehaviour
 
                 if (isPositionDragging)
                 {
-                    Ray ray = interactionCamera.ScreenPointToRay(t.position);
+                    Ray ray = interactionCamera.ScreenPointToRay(t.screenPosition);
                     if (dragPlane.Raycast(ray, out float enter))
                         transform.position = ray.GetPoint(enter) + dragOffset;
                 }
@@ -410,14 +427,14 @@ public class ARObject3D : MonoBehaviour
                 pendingTap = false;
             }
         }
-        else if (Input.touchCount == 2)
+        else if (Touch.activeTouches.Count >= 2)
         {
             isPositionDragging = false;
             pendingTap = false;
 
-            Touch t0 = Input.GetTouch(0);
-            Touch t1 = Input.GetTouch(1);
-            float currentDist = Vector2.Distance(t0.position, t1.position);
+            Touch t0 = Touch.activeTouches[0];
+            Touch t1 = Touch.activeTouches[1];
+            float currentDist = Vector2.Distance(t0.screenPosition, t1.screenPosition);
 
             if (t1.phase == TouchPhase.Began)
             {

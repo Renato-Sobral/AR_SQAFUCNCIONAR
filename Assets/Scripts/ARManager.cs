@@ -18,6 +18,8 @@ public class ARManager : MonoBehaviour
     [Header("UI")]
     public GameObject infoPanel;
     public TMPro.TextMeshProUGUI infoText;
+    [Tooltip("When true, the info panel will open/close automatically when markers change.")]
+    public bool autoShowInfoOnMarkerChange = true;
 
     // Dicionário para saber quais markers estão ativos
     private Dictionary<string, bool> activeMarkers = new Dictionary<string, bool>();
@@ -94,12 +96,24 @@ public class ARManager : MonoBehaviour
 
     public void ShowInfoPanel(string text)
     {
+        if (ARUIManager.Instance != null)
+        {
+            ARUIManager.Instance.ShowInfoPanel("Info", text);
+            return;
+        }
+
         if (infoPanel != null) infoPanel.SetActive(true);
         if (infoText != null) infoText.text = text;
     }
 
     public void HideInfoPanel()
     {
+        if (ARUIManager.Instance != null)
+        {
+            ARUIManager.Instance.HideInfoPanel();
+            return;
+        }
+
         if (infoPanel != null) infoPanel.SetActive(false);
     }
 
@@ -108,6 +122,12 @@ public class ARManager : MonoBehaviour
     private void UpdateMultiTargetUI()
     {
         int count = GetActiveMarkerCount();
+        if (!autoShowInfoOnMarkerChange)
+        {
+            // Do not automatically open/close the info panel when markers change.
+            return;
+        }
+
         if (count > 1)
         {
             ShowInfoPanel($"✅ {count} markers ativos em simultâneo!\nMulti-target ativo.");

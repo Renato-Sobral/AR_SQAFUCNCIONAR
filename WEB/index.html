@@ -1,0 +1,1291 @@
+<!DOCTYPE html>
+<html lang="pt">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport"
+      content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <title>AR Cards — Mind AR</title>
+
+    <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+        "@tensorflow/tfjs": "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.esm.js"
+      }
+    }
+  </script>
+
+    <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --gold: #d4a847; --gold-dim: rgba(212,168,71,.18);
+      --red: #e87070; --teal: #4ecdc4;
+      --panel-bg: rgba(250, 250, 250, 0.97);
+      --panel-border: rgba(255, 255, 255, 0.75);
+      --panel-text: #111;
+      --panel-muted: rgba(17, 17, 17, .58);
+      --panel-shadow: 0 20px 38px rgba(0, 0, 0, 0.35);
+    }
+    html, body { width:100%; height:100%; overflow:hidden; background:#000; font-family:'Georgia',serif; color:#f0e6d3; }
+    #mindar-container { position:fixed; inset:0; z-index:1; }
+    #mindar-container canvas { display:block; }
+
+    /* Loading */
+    #loading-screen {
+      position:fixed; inset:0; z-index:500; background:#08080e;
+      display:flex; flex-direction:column; align-items:center; justify-content:center; gap:20px;
+      transition:opacity .5s;
+    }
+    #loading-screen.hidden { opacity:0; pointer-events:none; }
+    .loading-icon { font-size:2.5rem; animation:spin 2s ease-in-out infinite; }
+    @keyframes spin { 0%,100%{transform:rotateY(0)} 50%{transform:rotateY(180deg)} }
+    .loading-title { font-size:1.3rem; letter-spacing:.2em; text-transform:uppercase; color:var(--gold); }
+    .loading-sub { font-size:.78rem; letter-spacing:.08em; color:rgba(255,255,255,.4); text-transform:uppercase; }
+    #prog-wrap { width:200px; height:3px; background:rgba(255,255,255,.1); border-radius:2px; overflow:hidden; }
+    #prog-bar { height:100%; width:0%; background:var(--gold); transition:width .3s; }
+    #prog-text { font-size:.7rem; color:rgba(255,255,255,.3); letter-spacing:.06em; }
+
+    /* Setup */
+    #setup-screen {
+      position:fixed; inset:0; z-index:400; background:#08080e;
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+      gap:0; overflow-y:auto; padding:20px;
+    }
+    #setup-screen.hidden { display:none; }
+    .setup-title { font-size:1.6rem; letter-spacing:.01em; color:#f7f7f7; margin-bottom:8px; font-family:'Segoe UI', Tahoma, sans-serif; font-weight:650; }
+    .setup-sub { font-size:.92rem; color:rgba(255,255,255,.58); letter-spacing:.01em; margin-bottom:24px; text-align:center; font-family:'Segoe UI', Tahoma, sans-serif; max-width:560px; }
+    .cards-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:10px; width:100%; max-width:680px; margin-bottom:22px; }
+    .card-slot {
+      border:1px dashed rgba(255,255,255,.28); border-radius:16px; padding:12px 8px;
+      display:flex; flex-direction:column; align-items:center; gap:7px;
+      cursor:pointer; transition:all .2s; background:rgba(255,255,255,.03);
+    }
+    .card-slot:hover { border-color:rgba(255,255,255,.55); background:rgba(255,255,255,.08); }
+    .card-slot.filled { border-color:#8fe4d5; border-style:solid; background:rgba(255,255,255,.12); }
+    .card-slot input[type=file] { display:none; }
+    .slot-icon { font-size:1.5rem; }
+    .slot-name { font-size:.78rem; letter-spacing:.01em; text-transform:none; color:rgba(255,255,255,.72); text-align:center; font-family:'Segoe UI', Tahoma, sans-serif; }
+    .slot-status { font-size:.72rem; color:rgba(255,255,255,.5); font-family:'Segoe UI', Tahoma, sans-serif; }
+    .card-slot.filled .slot-status { color:#bff8ec; }
+    .card-thumb { width:55px; height:75px; object-fit:cover; border-radius:3px; border:1px solid rgba(255,255,255,.15); display:none; }
+    .card-slot.filled .card-thumb { display:block; }
+    .card-slot.filled .slot-icon { display:none; }
+    .start-btn {
+      padding:12px 38px; background:rgba(255,255,255,.95); border:1px solid #d8d8d8;
+      color:#202020; font-family:'Segoe UI', Tahoma, sans-serif; font-size:.95rem; letter-spacing:.01em;
+      cursor:pointer; border-radius:999px; transition:all .25s; box-shadow:0 8px 16px rgba(0,0,0,.22);
+    }
+    .start-btn:hover:not(:disabled) { background:#fff; transform:translateY(-1px); }
+    .start-btn:disabled { opacity:.3; cursor:not-allowed; }
+    .setup-note { margin-top:12px; font-size:.82rem; color:rgba(255,255,255,.42); letter-spacing:.01em; text-align:center; max-width:460px; font-family:'Segoe UI', Tahoma, sans-serif; }
+
+    /* HUD */
+    #hud {
+      position: fixed;
+      top: 24px;
+      left: 24px;
+      z-index: 110;
+      pointer-events: none;
+    }
+    #top-bar {
+      width: 320px;
+      background: var(--panel-bg);
+      color: var(--panel-text);
+      border-radius: 18px;
+      border: 1px solid var(--panel-border);
+      box-shadow: var(--panel-shadow);
+      padding: 18px 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: all;
+    }
+    #app-title {
+      font-family: 'Segoe UI', Tahoma, sans-serif;
+      font-size: 1.72rem;
+      line-height: 1;
+      letter-spacing: 0.01em;
+      font-weight: 650;
+      color: #1d1d1d;
+    }
+    #marker-count {
+      font-family: 'Segoe UI', Tahoma, sans-serif;
+      font-size: 2.1rem;
+      font-weight: 760;
+      color: #0f0f0f;
+      line-height: 1.05;
+    }
+    #marker-status {
+      font-family: 'Segoe UI', Tahoma, sans-serif;
+      font-size: 2.15rem;
+      font-weight: 820;
+      line-height: 1.06;
+      color: #101010;
+      max-width: 11ch;
+      word-break: break-word;
+    }
+
+    /* Controls */
+    #controls {
+      position: fixed;
+      left: 50%;
+      bottom: 26px;
+      transform: translateX(-50%);
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      pointer-events: none;
+    }
+    #quick-actions {
+      display: flex;
+      gap: 18px;
+      pointer-events: all;
+    }
+    .action-btn {
+      width: 98px;
+      height: 98px;
+      border-radius: 50%;
+      border: 1px solid #d8d8d8;
+      background: rgba(245, 245, 245, 0.96);
+      color: #202020;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      box-shadow: 0 8px 16px rgba(0, 0, 0, 0.35);
+      transition: transform .18s ease, box-shadow .18s ease, background .18s ease;
+    }
+    .action-btn:hover {
+      transform: translateY(-2px);
+      background: #fff;
+      box-shadow: 0 14px 20px rgba(0, 0, 0, 0.35);
+    }
+    .action-icon {
+      font-size: 1.9rem;
+      line-height: 1;
+      font-family: 'Segoe UI Symbol', 'Segoe UI', sans-serif;
+    }
+    .action-label {
+      font-family: 'Segoe UI', Tahoma, sans-serif;
+      font-size: 1.06rem;
+      font-weight: 500;
+      line-height: 1;
+    }
+
+    #advanced-controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: min(85vw, 760px);
+      pointer-events: all;
+    }
+    .marker-labels {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: center;
+      pointer-events: all;
+    }
+    .marker-label {
+      font-size: .72rem;
+      letter-spacing: .03em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, .28);
+      color: rgba(255, 255, 255, .84);
+      background: rgba(0, 0, 0, .35);
+      transition: all .3s;
+    }
+    .marker-label.detected {
+      border-color: #7fe2d0;
+      color: #bff8ec;
+      box-shadow: 0 0 10px rgba(127, 226, 208, .35);
+    }
+    .btn {
+      padding: 9px 14px;
+      border: 1px solid #d8d8d8;
+      background: rgba(255, 255, 255, .95);
+      color: #202020;
+      font-family: 'Segoe UI', Tahoma, sans-serif;
+      font-size: .8rem;
+      letter-spacing: .02em;
+      cursor: pointer;
+      border-radius: 9px;
+      transition: all .2s;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 8px 16px rgba(0,0,0,.16);
+    }
+    .btn:hover,.btn:active { background: #fff; border-color: rgba(0,0,0,.12); transform: translateY(-1px); }
+    .btn.active { background: #e9f8f4; color: #104a42; border-color: #b5ebe0; }
+
+    @media (max-width: 1100px) {
+      #top-bar { width: 290px; padding: 16px 16px 18px; }
+      #app-title { font-size: 1.5rem; }
+      #marker-count { font-size: 1.72rem; }
+      #marker-status { font-size: 2.35rem; }
+      .action-btn { width: 90px; height: 90px; }
+      .action-label { font-size: .95rem; }
+      #advanced-controls { max-width: 90vw; }
+    }
+
+    /* Upload panel */
+    #upload-panel {
+      position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+      z-index:200; width:min(400px,92vw); background:var(--panel-bg);
+      border:1px solid var(--panel-border); border-radius:18px; padding:26px 22px;
+      display:none; flex-direction:column; gap:14px;
+      box-shadow:var(--panel-shadow); color:var(--panel-text);
+    }
+    #upload-panel.open { display:flex; animation:fadeIn .2s ease; }
+    @keyframes fadeIn { from{opacity:0;transform:translate(-50%,-50%) scale(.94)} to{opacity:1;transform:translate(-50%,-50%) scale(1)} }
+    #upload-panel h2 { font-size:1rem; letter-spacing:.01em; text-transform:none; color:#1d1d1d; border-bottom:1px solid rgba(0,0,0,.08); padding-bottom:10px; font-family:'Segoe UI', Tahoma, sans-serif; }
+    .field-group { display:flex; flex-direction:column; gap:5px; }
+    .field-group label { font-size:.72rem; letter-spacing:.01em; color:rgba(0,0,0,.65); text-transform:none; font-family:'Segoe UI', Tahoma, sans-serif; }
+    .field-group select, .field-group input {
+      background:rgba(255,255,255,.98); border:1px solid rgba(0,0,0,.12);
+      color:#161616; padding:9px 12px; border-radius:10px; font-size:.85rem; font-family:'Segoe UI', Tahoma, sans-serif; outline:none;
+    }
+    .field-group select option { background:#fff; }
+    #panel-close { position:absolute; top:11px; right:13px; background:none; border:none; color:rgba(0,0,0,.35); font-size:1.2rem; cursor:pointer; }
+    #panel-close:hover { color:var(--red); }
+    #object-list { display:flex; flex-direction:column; gap:5px; max-height:160px; overflow-y:auto; }
+    .obj-item { display:flex; justify-content:space-between; align-items:center; padding:9px 10px; background:rgba(255,255,255,.92); border:1px solid rgba(0,0,0,.08); border-radius:10px; font-size:.78rem; }
+    .obj-marker { color:rgba(0,0,0,.58); font-size:.68rem; font-family:'Segoe UI', Tahoma, sans-serif; }
+    .obj-remove { background:none; border:none; color:rgba(220,80,80,.76); cursor:pointer; font-size:.95rem; }
+    .obj-edit { background:none; border:none; color:#1f1f1f; cursor:pointer; font-size:.78rem; margin-right:8px; }
+
+    /* Object settings panel */
+    #object-settings-panel {
+      position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+      z-index:210; width:min(420px,92vw); background:var(--panel-bg);
+      border:1px solid var(--panel-border); border-radius:18px; padding:26px 22px;
+      display:none; flex-direction:column; gap:14px;
+      box-shadow:var(--panel-shadow); color:var(--panel-text);
+    }
+    #object-settings-panel.open { display:flex; animation:fadeIn .2s ease; }
+    #object-settings-panel h2 { font-size:1rem; letter-spacing:.01em; text-transform:none; color:#1d1d1d; border-bottom:1px solid rgba(0,0,0,.08); padding-bottom:10px; font-family:'Segoe UI', Tahoma, sans-serif; }
+    #object-settings-close { position:absolute; top:11px; right:13px; background:none; border:none; color:rgba(0,0,0,.35); font-size:1.2rem; cursor:pointer; }
+    #object-settings-close:hover { color:var(--red); }
+    #object-settings-backdrop { display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:205; pointer-events:all; }
+    #object-settings-backdrop.open { display:block; }
+
+    /* Credits panel */
+    #credits-panel {
+      position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+      z-index:215; width:min(460px,92vw); background:var(--panel-bg);
+      border:1px solid var(--panel-border); border-radius:18px; padding:26px 22px 22px;
+      display:none; flex-direction:column; gap:14px; box-shadow:var(--panel-shadow); color:var(--panel-text);
+    }
+    #credits-panel.open { display:flex; animation:fadeIn .2s ease; }
+    #credits-panel h2 { font-size:1rem; letter-spacing:.01em; text-transform:none; color:#1d1d1d; border-bottom:1px solid rgba(0,0,0,.08); padding-bottom:10px; font-family:'Segoe UI', Tahoma, sans-serif; }
+    #credits-panel ul { list-style:none; display:flex; flex-direction:column; gap:10px; }
+    #credits-panel li {
+      background:rgba(255,255,255,.95);
+      border:1px solid rgba(0,0,0,.08);
+      border-radius:12px;
+      padding:12px 14px;
+      font-family:'Segoe UI', Tahoma, sans-serif;
+      font-size:.95rem;
+      color:#1a1a1a;
+      box-shadow:0 8px 16px rgba(0,0,0,.08);
+    }
+    #credits-close { position:absolute; top:11px; right:13px; background:none; border:none; color:rgba(0,0,0,.35); font-size:1.2rem; cursor:pointer; }
+    #credits-close:hover { color:var(--red); }
+    #credits-backdrop { display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:212; pointer-events:all; }
+    #credits-backdrop.open { display:block; }
+
+    /* Backdrop */
+    #backdrop { display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:190; pointer-events:all; }
+    #backdrop.open { display:block; }
+
+    /* Toast */
+    #toast {
+      position:fixed; bottom:110px; left:50%; transform:translateX(-50%);
+      background:rgba(255,255,255,.97); border:1px solid rgba(0,0,0,.08); color:#1f1f1f;
+      padding:7px 16px; border-radius:20px; font-size:.78rem; letter-spacing:.01em;
+      z-index:300; opacity:0; transition:opacity .3s; pointer-events:none;
+      box-shadow:0 12px 24px rgba(0,0,0,.18); font-family:'Segoe UI', Tahoma, sans-serif;
+    }
+    #toast.show { opacity:1; }
+  </style>
+  </head>
+  <body>
+
+    <!-- SETUP -->
+    <div id="setup-screen">
+      <div class="setup-title">♠ AR Cards</div>
+      <div class="setup-sub">Carrega as imagens das tuas cartas para usar como
+        markers</div>
+      <div class="cards-grid" id="cards-grid"></div>
+      <button class="start-btn" id="start-btn" disabled
+        onclick="startAR()">Iniciar Realidade Aumentada</button>
+      <div class="setup-note">Carrega pelo menos 1 imagem. As imagens ficam
+        apenas no teu browser.</div>
+    </div>
+
+    <!-- LOADING -->
+    <div id="loading-screen" class="hidden">
+      <div class="loading-icon">🃏</div>
+      <div class="loading-title">A preparar AR</div>
+      <div class="loading-sub" id="loading-sub">A compilar image
+        targets...</div>
+      <div id="prog-wrap"><div id="prog-bar"></div></div>
+      <div id="prog-text">0%</div>
+    </div>
+
+    <!-- AR -->
+    <div id="mindar-container"></div>
+
+    <!-- HUD -->
+    <div id="hud">
+      <div id="top-bar">
+        <div id="app-title">◌ Markers</div>
+        <div id="marker-count">Markers: 0</div>
+        <div id="marker-status">Aponte para um marker</div>
+      </div>
+    </div>
+
+    <!-- CONTROLS -->
+    <div id="controls">
+      <div class="marker-labels" id="marker-labels"></div>
+      <div id="quick-actions">
+        <button class="action-btn" id="jump-btn" onclick="jumpAll()">
+          <span class="action-icon">↑</span>
+          <span class="action-label">Saltar</span>
+        </button>
+        <button class="action-btn" id="credits-btn" onclick="showCredits()">
+          <span class="action-icon">☆</span>
+          <span class="action-label">Créditos</span>
+        </button>
+      </div>
+      <div id="advanced-controls">
+        <button class="btn" id="rotate-btn"
+          onclick="toggleRotate()">Rodar</button>
+        <!-- <button class="btn" id="scale-btn"
+          onclick="cycleScale()">Escala</button> -->
+        <button class="btn" id="rot-x" onclick="rotate90X()">Rotate X
+          90°</button>
+        <button class="btn" id="rot-y" onclick="rotate90Y()">Rotate Y
+          90°</button>
+        <button class="btn" id="rot-z" onclick="rotate90Z()">Rotate Z
+          90°</button>
+        <button class="btn" id="add-btn" onclick="openPanel()">+ Modelo</button>
+      </div>
+    </div>
+
+    <!-- UPLOAD PANEL -->
+    <div id="backdrop" onclick="closePanel()"></div>
+    <div id="upload-panel">
+      <button id="panel-close" onclick="closePanel()">✕</button>
+      <h2>Adicionar Modelo 3D</h2>
+      <div class="field-group">
+        <label>Marker associado</label>
+        <select id="sel-marker"></select>
+      </div>
+      <div class="field-group">
+        <label>Ficheiro .glb / .gltf</label>
+        <input type="file" id="model-file" accept=".glb,.gltf" />
+      </div>
+      <div class="field-group">
+        <label>Nome (opcional)</label>
+        <input type="text" id="model-name" placeholder="ex: Dragão, Robô..." />
+      </div>
+      <div class="field-group">
+        <label>Escala</label>
+        <select id="sel-scale">
+          <option value="0.01">Muito Muito Pequeno (0.01)</option>
+          <option value="0.02">Muito Pequeno (0.02)</option>
+          <option value="0.05" selected>Pequeno (0.05)</option>
+          <option value="0.1">Médio (0.1)</option>
+          <option value="0.2">Grande (0.2)</option>
+          <option value="0.5">Extra Grande (0.5)</option>
+        </select>
+      </div>
+      <button class="btn" onclick="addCustomModel()"
+        style="width:100%">Adicionar ao Marker</button>
+      <div
+        style="font-size:.7rem;color:rgba(255,255,255,.25);text-transform:uppercase;letter-spacing:.06em;margin-top:4px;">Modelos
+        carregados</div>
+      <div id="object-list"><div
+          style="font-size:.78rem;color:rgba(255,255,255,.25);text-align:center;padding:10px;">Nenhum
+          modelo adicionado</div></div>
+    </div>
+
+    <!-- OBJECT SETTINGS PANEL -->
+    <div id="object-settings-backdrop" onclick="closeObjectSettings()"></div>
+    <div id="object-settings-panel">
+      <button id="object-settings-close"
+        onclick="closeObjectSettings()">✕</button>
+      <h2>Definições do Objeto</h2>
+      <div class="field-group">
+        <label>Nome</label>
+        <input type="text" id="obj-name" placeholder="Nome do objeto" />
+      </div>
+      <div class="field-group">
+        <label>Escala</label>
+        <input type="number" id="obj-scale" step="0.001" min="0.001" />
+      </div>
+      <div class="field-group">
+        <label>Posição X / Y / Z</label>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+          <input type="number" id="obj-pos-x" step="0.01" placeholder="X" />
+          <input type="number" id="obj-pos-y" step="0.01" placeholder="Y" />
+          <input type="number" id="obj-pos-z" step="0.01" placeholder="Z" />
+        </div>
+      </div>
+      <div class="field-group">
+        <label>Rotação X / Y / Z (graus)</label>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+          <input type="number" id="obj-rot-x" step="1" placeholder="X" />
+          <input type="number" id="obj-rot-y" step="1" placeholder="Y" />
+          <input type="number" id="obj-rot-z" step="1" placeholder="Z" />
+        </div>
+      </div>
+      <button class="btn" onclick="applyObjectSettings()"
+        style="width:100%">Aplicar alterações</button>
+      <button class="btn" onclick="saveObjectSettings()"
+        style="width:100%">Guardar</button>
+      <button class="btn" onclick="saveToProject()"
+        style="width:100%">Guardar no projecto</button>
+      <button class="btn" onclick="loadFromProject()"
+        style="width:100%">Carregar do projecto</button>
+    </div>
+
+    <!-- CREDITS PANEL -->
+    <div id="credits-backdrop" onclick="closeCreditsPanel()"></div>
+    <div id="credits-panel">
+      <button id="credits-close" onclick="closeCreditsPanel()">✕</button>
+      <h2>Créditos</h2>
+      <ul>
+        <li>Ana Francisca Neto pv16222 - Soldado</li>
+        <li>Camila Paixão pv26517 - Dinossauro</li>
+        <li>Carolina marinho pv27646 - Peluche Gato</li>
+        <li>Diana Marques Martins pv27642 - Gato</li>
+        <li>Renato Sobral pv28267 - Mota</li>
+      </ul>
+    </div>
+
+    <div id="toast"></div>
+
+    <script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { Compiler } from 'https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js';
+import { MindARThree } from 'https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js';
+
+const CARD_CONFIG = [
+  { id:0, label:'9♥',      color:0xc0392b, shape:'box'      },
+  { id:1, label:'A♠',      color:0x4a90d9, shape:'sphere'   },
+  { id:2, label:'K',       color:0xe74c3c, shape:'cylinder' },
+  { id:3, label:'Q♠',      color:0x8e44ad, shape:'cone'     },
+  { id:4, label:'🃏 Joker', color:0xf39c12, shape:'torus'   },
+];
+
+const cardImages  = new Array(CARD_CONFIG.length).fill(null);
+const meshGroups  = [];
+const anchors     = [];
+const detected    = new Set();
+const userModels  = [];
+
+let mindarThree = null;
+let renderer, scene, camera;
+let isRotating  = false;
+let scaleIdx    = 1;
+const SCALES    = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5];
+let targetObjectUrl = null;
+let selectedObjectIndex = null;
+const STORAGE_KEY = 'ar-cards-object-settings-v1';
+
+// Preset models mapping: marker index -> { path, name, scale }
+const PRESET_MODELS = {
+  // marker id 0..4 mapping based on provided Modelos3D folder
+  0: {
+    path: 'Modelos3D/renato/r3 3dmodekl.fbx',
+    name: 'Renato',
+    scale: 0.6,
+    textureMap: {
+      'teste2incompleto_u1_v1_diffuse.png': 'Modelos3D/renato/textures/teste2incompleto_u1_v1_diffuse.png',
+    },
+  },
+  1: {
+    path: 'Modelos3D/carolina/aamCarolina.fbx',
+    name: 'Carolina',
+    scale: 0.6,
+    textureMap: {
+      '3DModel.jpg': 'Modelos3D/carolina/textures/3DModel.jpg',
+    },
+  },
+  2: {
+    path: 'Modelos3D/gato/Gato.fbx',
+    name: 'Gato',
+    scale: 0.6,
+    textureMap: {
+      '8ec27895caa2cddb47a9be9db6930337.jpeg': 'Modelos3D/gato/textures/8ec27895caa2cddb47a9be9db6930337.jpeg',
+    },
+  },
+  3: {
+    path: 'Modelos3D/kika/kika.fbx',
+    name: 'Kika',
+    scale: 0.6,
+    textureMap: {
+      'textured_output.jpg': 'Modelos3D/kika/textures/textured_output.jpg',
+    },
+  },
+  4: {
+    path: 'Modelos3D/camila/dinossauro1.fbx',
+    name: 'Dinossauro',
+    scale: 0.6,
+    textureMap: {
+      '0aba757acc8489bcf06060b005fbfd41.jpeg': 'Modelos3D/camila/textures/0aba757acc8489bcf06060b005fbfd41.jpeg',
+      '5923ad37b8dd0e7977ead04af9ba2be8.jpeg': 'Modelos3D/camila/textures/5923ad37b8dd0e7977ead04af9ba2be8.jpeg',
+      'a21a803770a847c93fa41747d676d24b.jpeg': 'Modelos3D/camila/textures/a21a803770a847c93fa41747d676d24b.jpeg',
+    },
+  },
+};
+
+function loadModelFile(url, textureMap = {}) {
+  return new Promise((resolve, reject) => {
+    const u = encodeURI(url);
+    const ext = u.split('.').pop().toLowerCase();
+    const manager = new THREE.LoadingManager();
+    manager.setURLModifier(resourceUrl => {
+      if (!resourceUrl) return resourceUrl;
+      const cleanUrl = resourceUrl.split('?')[0].split('#')[0];
+      const fileName = decodeURIComponent(cleanUrl.substring(cleanUrl.lastIndexOf('/') + 1));
+      if (textureMap[fileName]) return textureMap[fileName];
+
+      const modelMatch = cleanUrl.match(/^(.*\/Modelos3D\/[^/]+\/)([^/]+)$/);
+      if (!modelMatch) return resourceUrl;
+
+      const folder = modelMatch[1];
+      const lower = fileName.toLowerCase();
+      if (lower.match(/\.(png|jpe?g|webp|bmp|gif|tga|dds|ktx2)$/)) {
+        return folder + 'textures/' + fileName;
+      }
+      return resourceUrl;
+    });
+    if (ext === 'fbx') {
+      const loader = new FBXLoader(manager);
+      loader.load(u, obj => resolve(obj), undefined, err => reject(err));
+    } else if (ext === 'glb' || ext === 'gltf') {
+      const loader = new GLTFLoader(manager);
+      loader.load(u, gltf => resolve(gltf.scene || gltf), undefined, err => reject(err));
+    } else {
+      reject(new Error('Unsupported model format: ' + ext));
+    }
+  });
+}
+
+function readSavedObjectSettings() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {};
+  } catch(e) {
+    return {};
+  }
+}
+
+function writeSavedObjectSettings(data) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function persistObjectSettings(item, group) {
+  const saved = readSavedObjectSettings();
+  saved[item.markerId] = {
+    name: item.name || '',
+    scale: group.scale.x,
+    position: { x: group.position.x, y: group.position.y, z: group.position.z },
+    rotation: { x: group.rotation.x, y: group.rotation.y, z: group.rotation.z },
+  };
+  writeSavedObjectSettings(saved);
+}
+
+function applySavedObjectSettingsToGroup(item, group) {
+  const saved = readSavedObjectSettings()[item.markerId];
+  if (!saved) return;
+  if (saved.name) item.name = saved.name;
+  if (typeof saved.scale === 'number') group.scale.setScalar(saved.scale);
+  if (saved.position) {
+    if (typeof saved.position.x === 'number') group.position.x = saved.position.x;
+    if (typeof saved.position.y === 'number') group.position.y = saved.position.y;
+    if (typeof saved.position.z === 'number') group.position.z = saved.position.z;
+  }
+  if (saved.rotation) {
+    if (typeof saved.rotation.x === 'number') group.rotation.x = saved.rotation.x;
+    if (typeof saved.rotation.y === 'number') group.rotation.y = saved.rotation.y;
+    if (typeof saved.rotation.z === 'number') group.rotation.z = saved.rotation.z;
+  }
+}
+
+// Preset card images mapping: marker index -> image path
+const PRESET_CARDS = {
+  0: 'JPEG/9.jpg',
+  1: 'JPEG/a.jpg',
+  2: 'JPEG/2a.jpg',
+  3: 'JPEG/q.jpg',
+  4: 'JPEG/joker.jpg',
+};
+
+// Default preset settings that should always be applied on load
+const DEFAULT_PRESET_SETTINGS = {
+  0: { name: 'Renato', scale: 0.002, position: { x: 0, y: 0, z: 0 }, rotation: { x: Math.PI/2, y: 0, z: 0 } },
+  1: { name: 'Carolina', scale: 0.025, position: { x: 0, y: 0, z: 0 }, rotation: { x: Math.PI/2, y: 0, z: 0 } },
+  2: { name: 'Gato', scale: 0.01, position: { x: 0, y: 0, z: 0 }, rotation: { x: Math.PI/2, y: 0, z: 0 } },
+  3: { name: 'Kika', scale: 0.004, position: { x: 0, y: 0, z: 0 }, rotation: { x: Math.PI/2, y: 0, z: 0 } },
+  4: { name: 'Dinossauro', scale: 0.005, position: { x: 0, y: 0, z: 0 }, rotation: { x: Math.PI/2, y: 0, z: 0 } },
+};
+
+// ── Build setup UI ──
+function buildSetup() {
+  const grid = document.getElementById('cards-grid');
+  const sel  = document.getElementById('sel-marker');
+  const lbls = document.getElementById('marker-labels');
+
+  CARD_CONFIG.forEach((c, i) => {
+    // grid slot
+    const slot = document.createElement('div');
+    slot.className = 'card-slot';
+    slot.id = 'slot-' + i;
+    slot.innerHTML =
+      '<input type="file" id="file-'+i+'" accept="image/*">'+
+      '<img class="card-thumb" id="thumb-'+i+'" src="" alt="">'+
+      '<div class="slot-icon">🃏</div>'+
+      '<div class="slot-name">'+ c.label +'</div>'+
+      '<div class="slot-status" id="sstatus-'+i+'">Clica para carregar</div>';
+    const fileEl = slot.querySelector('#file-'+i);
+    if (PRESET_CARDS[i]) {
+      // use preset card image
+      const thumb = slot.querySelector('#thumb-'+i);
+      thumb.src = PRESET_CARDS[i];
+      cardImages[i] = { file: null, url: PRESET_CARDS[i] };
+      slot.classList.add('filled');
+      slot.querySelector('#sstatus-'+i).textContent = 'Preset';
+      // hide file input since image is preset
+      fileEl.style.display = 'none';
+    } else {
+      slot.addEventListener('click', () => document.getElementById('file-'+i).click());
+      fileEl.addEventListener('change', e => onImg(e, i));
+    }
+    grid.appendChild(slot);
+
+    // select option
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = 'Marker ' + i + ' — ' + c.label;
+    sel.appendChild(opt);
+
+    // HUD label
+    const lbl = document.createElement('span');
+    lbl.className = 'marker-label';
+    lbl.id = 'lbl-' + i;
+    lbl.textContent = c.label;
+    lbls.appendChild(lbl);
+  });
+
+  // enable start button if any card image is already provided (preset)
+  const startBtn = document.getElementById('start-btn');
+  try {
+    if (cardImages.some(Boolean)) startBtn.disabled = false;
+    else startBtn.disabled = true;
+  } catch(e) {
+    // ignore if start button not present yet
+  }
+}
+
+function onImg(e, i) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  cardImages[i] = { file, url };
+  document.getElementById('thumb-'+i).src = url;
+  document.getElementById('slot-'+i).classList.add('filled');
+  const name = file.name.length > 18 ? file.name.slice(0,16)+'…' : file.name;
+  document.getElementById('sstatus-'+i).textContent = name;
+  document.getElementById('start-btn').disabled = false;
+}
+
+// ── Start AR ──
+async function startAR() {
+  const loaded = CARD_CONFIG.filter((_,i) => cardImages[i]);
+  if (!loaded.length) { toast('Carrega pelo menos 1 imagem!'); return; }
+
+  document.getElementById('setup-screen').classList.add('hidden');
+  document.getElementById('loading-screen').classList.remove('hidden');
+  setProgress(10, 'A preparar imagens...');
+
+  // Build Image elements for compiler
+  const imgs = [];
+  const compileImgs = [];
+  for (let i = 0; i < CARD_CONFIG.length; i++) {
+    if (!cardImages[i]) { imgs.push(null); continue; }
+    const im = new Image();
+    im.src = cardImages[i].url;
+    await new Promise(r => { im.onload = r; im.onerror = r; });
+    imgs.push(im);
+
+    try {
+      const enhanced = await enhanceTargetImage(im);
+      compileImgs.push(enhanced);
+    } catch (err) {
+      console.warn('Could not enhance target image, using original', err);
+      compileImgs.push(im);
+    }
+  }
+
+  setProgress(20, 'A compilar targets...');
+
+  // Compile with Mind AR Compiler
+  const validImgs = compileImgs.filter(Boolean);
+  let compiledBuffer;
+  try {
+    const compiler = new Compiler();
+    await compiler.compileImageTargets(validImgs, p => {
+      setProgress(20 + Math.round(p * 55), 'A compilar... ' + Math.round(p*100) + '%');
+    });
+    compiledBuffer = await compiler.exportData();
+  } catch(err) {
+    console.error('Compiler error:', err);
+    toast('Erro na compilação: ' + err.message);
+    document.getElementById('loading-screen').classList.add('hidden');
+    document.getElementById('setup-screen').classList.remove('hidden');
+    return;
+  }
+
+  setProgress(80, 'A iniciar câmara...');
+  await initScene(imgs, compiledBuffer);
+}
+
+async function initScene(imgs, compiledBuffer) {
+  const container = document.getElementById('mindar-container');
+
+  if (targetObjectUrl) {
+    URL.revokeObjectURL(targetObjectUrl);
+    targetObjectUrl = null;
+  }
+
+  const targetBlob = compiledBuffer instanceof Blob
+    ? compiledBuffer
+    : new Blob([compiledBuffer], { type: 'application/octet-stream' });
+  targetObjectUrl = URL.createObjectURL(targetBlob);
+
+  mindarThree = new MindARThree({
+    container,
+    imageTargetSrc: targetObjectUrl,
+    maxTrack: 5,
+    uiLoading: 'no', uiScanning: 'no', uiError: 'no',
+  });
+
+  renderer = mindarThree.renderer;
+  scene    = mindarThree.scene;
+  camera   = mindarThree.camera;
+
+  // Lights
+  scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+  const dl = new THREE.DirectionalLight(0xffffff, 1.0);
+  dl.position.set(1, 2, 1);
+  scene.add(dl);
+
+  // Create anchor per loaded image (in order)
+  let anchorIdx = 0;
+  for (let i = 0; i < CARD_CONFIG.length; i++) {
+    if (!imgs[i]) { anchors.push(null); meshGroups.push(null); continue; }
+
+    const anchor = mindarThree.addAnchor(anchorIdx++);
+    anchors.push(anchor);
+
+    const group = buildMesh(CARD_CONFIG[i]);
+    group.userData.baseY = 0;
+    applyDefaultGroupTransform(group);
+    anchor.group.add(group);
+    meshGroups.push(group);
+
+    const ci = i; // capture
+    anchor.onTargetFound = () => {
+      detected.add(ci);
+      const el = document.getElementById('lbl-'+ci);
+      if (el) el.classList.add('detected');
+      updateStatus();
+    };
+    anchor.onTargetLost = () => {
+      detected.delete(ci);
+      const el = document.getElementById('lbl-'+ci);
+      if (el) el.classList.remove('detected');
+      updateStatus();
+    };
+
+  }
+
+    // Preload hard-coded models and attach to their markers
+    try {
+      await preloadPresetModels();
+    } catch(e) {
+      console.warn('Preset preload error', e);
+    }
+
+    setProgress(95, 'A iniciar...');
+  try {
+    await mindarThree.start();
+    setProgress(100, 'Pronto!');
+  } catch(err) {
+    console.error('Failed to start MindAR camera:', err);
+    toast('Erro ao iniciar câmara: ' + (err.message || err));
+    document.getElementById('loading-screen').classList.add('hidden');
+    document.getElementById('setup-screen').classList.remove('hidden');
+    return;
+  }
+
+  setTimeout(() => {
+    document.getElementById('loading-screen').classList.add('hidden');
+    document.getElementById('marker-status').textContent = 'Aponte para um marker';
+  }, 400);
+
+  renderer.setAnimationLoop(() => {
+    // update GLTF animators
+    const dt = 0.016;
+    meshGroups.forEach(g => { if (g && g.userData.mixer) g.userData.mixer.update(dt); });
+    if (isRotating) meshGroups.forEach(g => { if (g) g.rotation.y += 0.015; });
+    renderer.render(scene, camera);
+  });
+}
+
+// ── Default mesh ──
+function buildMesh(card) {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: card.color, metalness: 0.4, roughness: 0.35 });
+  let geo;
+  switch(card.shape) {
+    case 'box':      geo = new THREE.BoxGeometry(.12,.12,.12); break;
+    case 'sphere':   geo = new THREE.SphereGeometry(.07,32,16); break;
+    case 'cylinder': geo = new THREE.CylinderGeometry(.05,.05,.14,32); break;
+    case 'cone':     geo = new THREE.ConeGeometry(.07,.16,32); break;
+    case 'torus':    geo = new THREE.TorusGeometry(.06,.025,16,64); break;
+    default:         geo = new THREE.BoxGeometry(.1,.1,.1);
+  }
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.y = 0.05;
+  group.add(mesh);
+  group.userData.defaultMesh = mesh;
+
+  // text sprite
+  const sprite = makeSprite(card.label, card.color);
+  sprite.position.y = 0.18;
+  group.add(sprite);
+
+  return group;
+}
+
+function makeSprite(text, hex) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#' + hex.toString(16).padStart(6,'0');
+  ctx.font = 'bold 34px Georgia';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, 32);
+  const tex = new THREE.CanvasTexture(c);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+  sp.scale.set(0.3, 0.075, 1);
+  return sp;
+}
+
+function applyDefaultGroupTransform(group) {
+  if (!group) return;
+  group.scale.setScalar(0.01);
+  group.rotation.x += Math.PI / 2;
+}
+
+function enhanceTargetImage(image) {
+  return new Promise((resolve, reject) => {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth || image.width;
+      canvas.height = image.naturalHeight || image.height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+      const source = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const data = source.data;
+
+      // Slight contrast boost first
+      const contrast = 1.18;
+      const intercept = 128 * (1 - contrast);
+      for (let i = 0; i < data.length; i += 4) {
+        data[i] = Math.max(0, Math.min(255, data[i] * contrast + intercept));
+        data[i + 1] = Math.max(0, Math.min(255, data[i + 1] * contrast + intercept));
+        data[i + 2] = Math.max(0, Math.min(255, data[i + 2] * contrast + intercept));
+      }
+      ctx.putImageData(source, 0, 0);
+
+      // Light sharpen kernel to make edges more distinct for tracking
+      const w = canvas.width;
+      const h = canvas.height;
+      const sharpen = [0, -1, 0, -1, 5, -1, 0, -1, 0];
+      const sharpenSource = ctx.getImageData(0, 0, w, h);
+      const out = ctx.createImageData(w, h);
+      const src = sharpenSource.data;
+      const dst = out.data;
+
+      const clamp = v => Math.max(0, Math.min(255, v));
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const idx = (y * w + x) * 4;
+          for (let c = 0; c < 3; c++) {
+            let sum = 0;
+            let k = 0;
+            for (let ky = -1; ky <= 1; ky++) {
+              for (let kx = -1; kx <= 1; kx++) {
+                const sidx = ((y + ky) * w + (x + kx)) * 4 + c;
+                sum += src[sidx] * sharpen[k++];
+              }
+            }
+            dst[idx + c] = clamp(sum);
+          }
+          dst[idx + 3] = src[idx + 3];
+        }
+      }
+
+      // Copy borders unchanged to avoid artifacts
+      for (let x = 0; x < w; x++) {
+        const top = x * 4;
+        const bottom = ((h - 1) * w + x) * 4;
+        for (let c = 0; c < 4; c++) {
+          dst[top + c] = src[top + c];
+          dst[bottom + c] = src[bottom + c];
+        }
+      }
+      for (let y = 0; y < h; y++) {
+        const left = (y * w) * 4;
+        const right = (y * w + (w - 1)) * 4;
+        for (let c = 0; c < 4; c++) {
+          dst[left + c] = src[left + c];
+          dst[right + c] = src[right + c];
+        }
+      }
+
+      ctx.putImageData(out, 0, 0);
+
+      const enhanced = new Image();
+      enhanced.onload = () => resolve(enhanced);
+      enhanced.onerror = reject;
+      enhanced.src = canvas.toDataURL('image/png');
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+async function preloadPresetModels() {
+  const entries = Object.entries(PRESET_MODELS);
+  for (const [k, info] of entries) {
+    const idx = parseInt(k, 10);
+    if (Number.isNaN(idx)) continue;
+    if (!anchors[idx] || !meshGroups[idx]) continue;
+    try {
+      const loaded = await loadModelFile(info.path, info.textureMap || {});
+      const model = loaded.scene ? loaded.scene : loaded;
+      model.position.y = 0.05;
+      const g = meshGroups[idx];
+      if (g.userData.defaultMesh) { g.remove(g.userData.defaultMesh); g.userData.defaultMesh = null; }
+      g.add(model);
+      applyDefaultGroupTransform(g);
+      if (loaded.animations && loaded.animations.length) {
+        const mixer = new THREE.AnimationMixer(model);
+        loaded.animations.forEach(clip => mixer.clipAction(clip).play());
+        g.userData.mixer = mixer;
+      }
+      const item = { markerId: idx, name: info.name, scale: 0.01, type: 'preset' };
+      userModels.push(item);
+      applySavedObjectSettingsToGroup(item, g);
+      updateObjList();
+    } catch(err) {
+      console.warn('Could not load preset model', info.path, err);
+    }
+  }
+}
+
+// ── Interactions ──
+function jumpAll() {
+  meshGroups.forEach((g, i) => {
+    if (!g) return;
+    const base = g.userData.baseY || 0;
+    const t0 = performance.now() + i * 80;
+    function frame(now) {
+      const el = Math.min((now - t0) / 800, 1);
+      if (el < 0) { requestAnimationFrame(frame); return; }
+      g.position.y = base + 0.15 * 4 * el * (1 - el);
+      if (el < 1) requestAnimationFrame(frame);
+      else g.position.y = base;
+    }
+    requestAnimationFrame(frame);
+  });
+  toast('Saltar! ⬆');
+}
+
+function toggleRotate() {
+  isRotating = !isRotating;
+  document.getElementById('rotate-btn').classList.toggle('active', isRotating);
+  toast(isRotating ? 'Rotação ativada ↺' : 'Rotação pausada');
+}
+
+function rotate90X() {
+  meshGroups.forEach(g => { if (!g) return; g.rotation.x += Math.PI/2; });
+  toast('Rotated 90° on X');
+}
+
+function rotate90Y() {
+  meshGroups.forEach(g => { if (!g) return; g.rotation.y += Math.PI/2; });
+  toast('Rotated 90° on Y');
+}
+
+function rotate90Z() {
+  meshGroups.forEach(g => { if (!g) return; g.rotation.z += Math.PI/2; });
+  toast('Rotated 90° on Z');
+}
+
+function cycleScale() {
+  scaleIdx = (scaleIdx + 1) % SCALES.length;
+  const s = SCALES[scaleIdx];
+  meshGroups.forEach(g => {
+    if (!g) return;
+    const sx = g.scale.x, t0 = performance.now();
+    function frame(now) {
+      const p = Math.min((now-t0)/300, 1);
+      const e = 1 - Math.pow(1-p, 3);
+      const v = sx + (s - sx) * e;
+      g.scale.set(v, v, v);
+      if (p < 1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  });
+  toast('Escala: ' + s);
+}
+
+function showCredits() {
+  document.getElementById('credits-panel').classList.add('open');
+  document.getElementById('credits-backdrop').classList.add('open');
+}
+
+function closeCreditsPanel() {
+  document.getElementById('credits-panel').classList.remove('open');
+  document.getElementById('credits-backdrop').classList.remove('open');
+}
+
+// ── Add custom GLTF model ──
+function addCustomModel() {
+  const fileInput = document.getElementById('model-file');
+  const mIdx  = parseInt(document.getElementById('sel-marker').value);
+  const name  = document.getElementById('model-name').value || ('Modelo ' + (userModels.length+1));
+  const scale = parseFloat(document.getElementById('sel-scale').value);
+
+  if (!fileInput.files[0]) { toast('Seleciona um ficheiro!'); return; }
+  if (!meshGroups[mIdx])   { toast('Esse marker não tem imagem carregada!'); return; }
+
+  const url = URL.createObjectURL(fileInput.files[0]);
+
+  // Load via the imported GLTFLoader module
+  const loader = new GLTFLoader();
+  loader.load(url, gltf => {
+    const g = meshGroups[mIdx];
+    if (g.userData.defaultMesh) { g.remove(g.userData.defaultMesh); g.userData.defaultMesh = null; }
+    const model = gltf.scene;
+    model.position.y = 0.05;
+    g.add(model);
+    applyDefaultGroupTransform(g);
+    if (gltf.animations?.length) {
+      const mixer = new THREE.AnimationMixer(model);
+      gltf.animations.forEach(clip => mixer.clipAction(clip).play());
+      g.userData.mixer = mixer;
+    }
+    const item = { markerId: mIdx, name, scale, type: 'custom' };
+    userModels.push(item);
+    applySavedObjectSettingsToGroup(item, g);
+    updateObjList();
+    toast('"' + name + '" adicionado!');
+    closePanel();
+    fileInput.value = '';
+    document.getElementById('model-name').value = '';
+  }, undefined, err => { toast('Erro ao carregar modelo'); console.error(err); });
+}
+
+// ── Helpers ──
+function updateStatus() {
+  const n = detected.size;
+  document.getElementById('marker-count').textContent = 'Markers: ' + n;
+  document.getElementById('marker-status').textContent =
+    n ? 'Marker detectado' : 'Aponte para um marker';
+}
+
+function setProgress(pct, msg) {
+  document.getElementById('prog-bar').style.width = pct + '%';
+  document.getElementById('prog-text').textContent = pct + '%';
+  document.getElementById('loading-sub').textContent = msg;
+}
+
+function updateObjList() {
+  const list = document.getElementById('object-list');
+  if (!userModels.length) {
+    list.innerHTML = '<div style="font-size:.78rem;color:rgba(0,0,0,.5);text-align:center;padding:10px;font-family:\'Segoe UI\', Tahoma, sans-serif;">Nenhum modelo adicionado</div>';
+    return;
+  }
+  list.innerHTML = userModels.map((m,i) =>
+    '<div class="obj-item">'+
+      '<div><span style="color:rgba(0,0,0,.88);font-family:\'Segoe UI\', Tahoma, sans-serif;">'+m.name+'</span><br>'+
+      '<span class="obj-marker">Marker '+m.markerId+' — '+CARD_CONFIG[m.markerId].label+'</span></div>'+
+      '<div><button class="obj-edit" onclick="openObjectSettings('+i+')">Editar</button>'+
+      '<button class="obj-remove" onclick="removeModel('+i+')">✕</button></div>'+
+    '</div>'
+  ).join('');
+}
+
+function removeModel(i) { userModels.splice(i,1); updateObjList(); toast('Modelo removido'); }
+function openPanel()  { document.getElementById('upload-panel').classList.add('open'); document.getElementById('backdrop').classList.add('open'); }
+function closePanel() { document.getElementById('upload-panel').classList.remove('open'); document.getElementById('backdrop').classList.remove('open'); }
+
+function openObjectSettings(index) {
+  const item = userModels[index];
+  if (!item) return;
+  const group = meshGroups[item.markerId];
+  if (!group) { toast('Objeto não está carregado'); return; }
+  selectedObjectIndex = index;
+  document.getElementById('obj-name').value = item.name || '';
+  document.getElementById('obj-scale').value = group.scale.x ?? 0.01;
+  document.getElementById('obj-pos-x').value = group.position.x ?? 0;
+  document.getElementById('obj-pos-y').value = group.position.y ?? 0;
+  document.getElementById('obj-pos-z').value = group.position.z ?? 0;
+  document.getElementById('obj-rot-x').value = Math.round((group.rotation.x || 0) * 180 / Math.PI);
+  document.getElementById('obj-rot-y').value = Math.round((group.rotation.y || 0) * 180 / Math.PI);
+  document.getElementById('obj-rot-z').value = Math.round((group.rotation.z || 0) * 180 / Math.PI);
+  document.getElementById('object-settings-panel').classList.add('open');
+  document.getElementById('object-settings-backdrop').classList.add('open');
+}
+
+function closeObjectSettings() {
+  document.getElementById('object-settings-panel').classList.remove('open');
+  document.getElementById('object-settings-backdrop').classList.remove('open');
+  selectedObjectIndex = null;
+}
+
+function applyObjectSettings() {
+  if (selectedObjectIndex === null) return;
+  const item = userModels[selectedObjectIndex];
+  if (!item) return;
+  const group = meshGroups[item.markerId];
+  if (!group) return;
+
+  item.name = document.getElementById('obj-name').value || item.name;
+  const scale = parseFloat(document.getElementById('obj-scale').value);
+  const posX = parseFloat(document.getElementById('obj-pos-x').value);
+  const posY = parseFloat(document.getElementById('obj-pos-y').value);
+  const posZ = parseFloat(document.getElementById('obj-pos-z').value);
+  const rotX = parseFloat(document.getElementById('obj-rot-x').value);
+  const rotY = parseFloat(document.getElementById('obj-rot-y').value);
+  const rotZ = parseFloat(document.getElementById('obj-rot-z').value);
+
+  if (!Number.isNaN(scale)) group.scale.setScalar(scale);
+  if (!Number.isNaN(posX)) group.position.x = posX;
+  if (!Number.isNaN(posY)) group.position.y = posY;
+  if (!Number.isNaN(posZ)) group.position.z = posZ;
+  if (!Number.isNaN(rotX)) group.rotation.x = rotX * Math.PI / 180;
+  if (!Number.isNaN(rotY)) group.rotation.y = rotY * Math.PI / 180;
+  if (!Number.isNaN(rotZ)) group.rotation.z = rotZ * Math.PI / 180;
+
+  updateObjList();
+  closeObjectSettings();
+  toast('Definições atualizadas');
+}
+
+function saveObjectSettings() {
+  if (selectedObjectIndex === null) return;
+  const item = userModels[selectedObjectIndex];
+  if (!item) return;
+  const group = meshGroups[item.markerId];
+  if (!group) return;
+
+  applyObjectSettings();
+  persistObjectSettings(item, group);
+  // try to persist to project server; fallback to localStorage handled inside
+  saveToProject();
+  toast('Definições guardadas');
+}
+
+async function saveToProject() {
+  const saved = readSavedObjectSettings();
+  try {
+    const res = await fetch('http://localhost:3000/settings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(saved),
+    });
+    const j = await res.json();
+    if (res.ok && j.ok) { toast('Guardado no projecto'); }
+    else { throw new Error(j.error || 'Erro ao guardar'); }
+  } catch (err) {
+    // fallback: keep it in localStorage
+    writeSavedObjectSettings(saved);
+    console.warn('Could not save to project server, saved to localStorage instead', err);
+    toast('Falha ao guardar no projecto — guardado localmente');
+  }
+}
+
+async function loadFromProject() {
+  try {
+    const res = await fetch('http://localhost:3000/settings');
+    const j = await res.json();
+    if (res.ok && j.ok) {
+        // Merge loaded settings with the DEFAULT_PRESET_SETTINGS so the defaults
+        // are always present (defaults will override any saved values for the same keys).
+        const loaded = j.data || {};
+        const merged = Object.assign({}, loaded, DEFAULT_PRESET_SETTINGS);
+        writeSavedObjectSettings(merged);
+        // apply merged settings to any existing groups
+        Object.keys(merged).forEach(k => {
+          const idx = parseInt(k, 10);
+          const group = meshGroups[idx];
+          const item = userModels.find(u => u.markerId === idx) || { markerId: idx };
+          if (group) applySavedObjectSettingsToGroup(item, group);
+        });
+      toast('Carregado do projecto');
+    } else throw new Error(j.error || 'Erro ao carregar');
+  } catch (err) {
+    console.warn('Could not load from project server', err);
+    toast('Falha ao carregar do projecto');
+  }
+}
+
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+window.startAR = startAR;
+window.jumpAll = jumpAll;
+window.toggleRotate = toggleRotate;
+window.cycleScale = cycleScale;
+window.openPanel = openPanel;
+window.closePanel = closePanel;
+window.addCustomModel = addCustomModel;
+window.rotate90X = rotate90X;
+window.rotate90Y = rotate90Y;
+window.rotate90Z = rotate90Z;
+window.removeModel = removeModel;
+window.openObjectSettings = openObjectSettings;
+window.closeObjectSettings = closeObjectSettings;
+window.applyObjectSettings = applyObjectSettings;
+window.saveObjectSettings = saveObjectSettings;
+window.showCredits = showCredits;
+window.closeCreditsPanel = closeCreditsPanel;
+
+buildSetup();
+</script>
+  </body>
+</html>
